@@ -1,0 +1,10 @@
+User-Agent: *
+Allow: /
+Disallow: /login
+Disallow: /provizni-prodejce
+Disallow: /dataStorage/
+Disallow: /data/dataStorage/
+Disallow: /data/images/
+Disallow: /*.pdf$
+
+Sitemap: https://www.alexandria.cz/sitemap.xml
