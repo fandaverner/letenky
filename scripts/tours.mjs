@@ -24,7 +24,7 @@ const DEFAULTS = {
   maxPagesCedok: 45,
   maxPagesBlueStyle: 1,
   dertourDaysAhead: 35, // Fischer/Exim: odlety v příštích N dnech (last minute)
-  dertour: ["fischer", "exim"], // další stránky jejich web nevydá, zbytečně by je to zatěžovalo
+  dertour: ["fischer"], // Exim Tours má stejné nabídky jako Fischer (stejná skupina) // další stránky jejich web nevydá, zbytečně by je to zatěžovalo
 };
 
 const CZ = ["Praha", "Brno", "Ostrava", "Pardubice", "Karlovy Vary", "České Budějovice"];

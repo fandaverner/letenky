@@ -145,7 +145,7 @@ export function parseDertour(json, ck, host) {
       const ty = h.trustYou;
       out.push({
         ck,
-        id: `${ck}|${h.id}|${tr.date.from}|${dep.fromIATA || ""}`,
+        id: `${ck}|${h.id}|${String(tr.date.from).slice(0, 10)}|${dep.fromIATA || ""}`,
         hotel: h.name,
         country: h.breadcrumbs?.country || "",
         region: h.breadcrumbs?.destination || "",
@@ -153,8 +153,8 @@ export function parseDertour(json, ck, host) {
         rating: ty?.score ? `${ty.score}/5` : null,
         ratingPct: ty?.score ? Math.round((ty.score / 5) * 100) : null,
         reviews: ty?.reviewsCount || null,
-        from: tr.date.from,
-        to: tr.date.to,
+        from: String(tr.date.from).slice(0, 10),
+        to: String(tr.date.to || "").slice(0, 10),
         nights: tr.nightsCount || null,
         depCity: dep.from || "",
         board: room.meal || "",
