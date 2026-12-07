@@ -1,0 +1,27 @@
+name: Průzkum prohlížečem (dočasné)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probe.yml", "probe-src/**"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Playwright
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Otevřít stránky
+        run: node probe-src/render.mjs
+      - name: Uložit
+        if: always()
+        run: |
+          git config user.name "hlidac-letenek"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add probe && git commit -m "Průzkum prohlížečem [skip ci]" && for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
