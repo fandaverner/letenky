@@ -2,10 +2,7 @@
 import { chromium } from "playwright";
 import { writeFile, mkdir } from "node:fs/promises";
 await mkdir("probe", { recursive: true });
-const urls = [
-  ["fischer_lm", "https://www.fischer.cz/last-minute"],
-  ["exim_lm", "https://www.eximtours.cz/last-minute"],
-];
+const urls = [["fischer_search", "https://www.fischer.cz/last-minute"]];
 const browser = await chromium.launch();
 const report = [];
 for (const [name, url] of urls) {
@@ -16,7 +13,7 @@ for (const [name, url] of urls) {
   page.on("response", async (r) => {
     const ct = r.headers()["content-type"] || "";
     const t = r.request().resourceType();
-    if ((t === "xhr" || t === "fetch") && /json/.test(ct)) {
+    if ((t === "xhr" || t === "fetch") && !/usercentrics|locales|menu|global\/settings|chat\./.test(r.url())) {
       try {
         const body = await r.text();
         const i = n++;
@@ -32,7 +29,12 @@ for (const [name, url] of urls) {
     for (const sel of ["#onetrust-accept-btn-handler", "button:has-text('Přijmout')", "button:has-text('Souhlasím')"]) {
       try { await page.click(sel, { timeout: 1500 }); break; } catch {}
     }
-    await page.mouse.wheel(0, 4000); await page.waitForTimeout(3000);
+    for (const sel of ["text=ZOBRAZIT ZÁJEZDY", "text=VYHLEDAT ZÁJEZDY"]) {
+      try { await page.click(sel, { timeout: 4000 }); break; } catch {}
+    }
+    await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
+    await page.waitForTimeout(6000);
+    await page.mouse.wheel(0, 3000); await page.waitForTimeout(4000);
     const html = await page.content();
     await writeFile(`probe/${name}.html`, html);
     const text = await page.evaluate(() => document.body.innerText);
