@@ -1,0 +1,37 @@
+name: Průzkum sitemap cestovek (dočasné)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probe.yml"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Robots a sitemapy
+        run: |
+          mkdir -p probe
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          for host in www.fischer.cz www.eximtours.cz www.invia.cz www.cedok.cz www.blue-style.cz www.nev-dama.cz www.alexandria.cz www.firotour.cz www.etravel.cz www.kartagotours.cz www.dovolena.cz www.zajezdy.cz www.cestujlevne.com www.ckvt.cz www.vtravel.cz; do
+            n=$(echo $host | sed 's/www\.//; s/\..*//')
+            code=$(curl -sL -A "$UA" -m 20 -o "probe/$n.robots.txt" -w "%{http_code}" "https://$host/robots.txt" || echo ERR)
+            echo "== $host robots=$code" >> probe/_report.txt
+            grep -iE "^sitemap:" "probe/$n.robots.txt" | head -10 >> probe/_report.txt || true
+            grep -iE "(feed|xml|export|heureka|zbozi|google)" "probe/$n.robots.txt" | grep -vi "^sitemap" | head -8 >> probe/_report.txt || true
+            # první sitemapa: vypsat, co obsahuje (názvy podsitemap / ukázky URL)
+            sm=$(grep -iE "^sitemap:" "probe/$n.robots.txt" | head -1 | awk '{print $2}' | tr -d '\r')
+            [ -z "$sm" ] && sm="https://$host/sitemap.xml"
+            curl -sL -A "$UA" --compressed -m 30 "$sm" -o "probe/$n.sitemap.xml" -w "   sitemap $sm -> %{http_code} %{size_download}B\n" >> probe/_report.txt || true
+            grep -oE "<loc>[^<]+</loc>" "probe/$n.sitemap.xml" | sed 's#</\?loc>##g' | head -15 | sed 's/^/     /' >> probe/_report.txt || true
+            echo "     počet <loc>: $(grep -o '<loc>' probe/$n.sitemap.xml 2>/dev/null | wc -l)" >> probe/_report.txt
+            sleep 1
+          done
+          cat probe/_report.txt
+      - name: Uložit
+        run: |
+          git config user.name "hlidac-letenek"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add probe/_report.txt probe/*.robots.txt && git commit -m "Průzkum sitemap [skip ci]" && for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
