@@ -1,9 +1,8 @@
-name: Průzkum prohlížečem (dočasné)
+name: Průzkum API Fischer (dočasné)
 on:
-  workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/probe.yml", "probe-src/**"]
+    paths: [".github/workflows/probe.yml"]
 permissions:
   contents: write
 jobs:
@@ -11,17 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Playwright
+      - name: API bez prohlížeče
         run: |
-          npm i --no-save playwright@1
-          npx playwright install --with-deps chromium
-      - name: Otevřít stránky
-        run: node probe-src/render.mjs
+          mkdir -p probe
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          H='-H "Accept: application/json" -H "Accept-Language: cs-CZ"'
+          curl -s -A "$UA" -H "Accept: application/json" -H "Referer: https://www.fischer.cz/vysledky-vyhledavani" --compressed -m 40 "https://www.fischer.cz/api/searchapi/getsearchresult?ds=0&tt=1&to=4312%7c4305%7c2682%7c4308%7c4392%7c4309&d=64419%7c64420%7c64421%7c64422%7c64423%7c64424%7c64425%7c64426&dd=2026-12-08&rd=2027-01-11&er=0&isss=0&nn=7%7c8%7c9%7c10%7c11%7c12%7c13%7c14&ilm=0&ifm=0&sc=residential" -o probe/eg.json -w "eg %{http_code} %{size_download}\n" | tee probe/_api.txt
+          sleep 2
+          curl -s -A "$UA" -H "Accept: application/json" -H "Referer: https://www.fischer.cz/vysledky-vyhledavani" --compressed -m 40 "https://www.fischer.cz/api/searchapi/getsearchresult?ds=0&tt=1&to=4312%7c4305%7c2682%7c4308%7c4392%7c4309&d=64419%7c64420%7c64421%7c64422%7c64423%7c64424%7c64425%7c64426&dd=2026-12-08&rd=2027-01-11&er=0&isss=0&nn=7%7c8%7c9%7c10%7c11%7c12%7c13%7c14&ilm=0&ifm=0&sc=residential&page=2" -o probe/eg2.json -w "eg_page2 %{http_code} %{size_download}\n" | tee -a probe/_api.txt
+          sleep 2
+          curl -s -A "$UA" -H "Accept: application/json" -H "Referer: https://www.eximtours.cz/vysledky-vyhledavani" --compressed -m 40 "https://www.eximtours.cz/api/searchapi/getsearchresult?dd=2026-12-08&rd=2027-01-11&nn=7%7C8%7C9%7C10%7C11%7C12%7C13%7C14&to=4312%7C4305%7C2682%7C4308%7C4392%7C4309&tt=1&sc=residential" -o probe/exim.json -w "exim %{http_code} %{size_download}\n" | tee -a probe/_api.txt
       - name: Uložit
         if: always()
         run: |
           git config user.name "hlidac-letenek"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add probe && git commit -m "Průzkum prohlížečem [skip ci]" && for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+          git add probe && git commit -m "Průzkum API [skip ci]" && for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
