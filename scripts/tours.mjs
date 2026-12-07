@@ -3,7 +3,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { parseCedok, parseBlueStyle } from "./tours-parse.mjs";
+import { parseCedok, parseBlueStyle, parseDertour } from "./tours-parse.mjs";
 import { sendPush, sendEmail, canPush, canEmail } from "./notify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,10 +22,12 @@ const DEFAULTS = {
   minRatingPct: 60, // horší hotely neposílat do upozornění
   onlyCzech: true, // hlásit jen zájezdy s odletem z ČR
   maxPagesCedok: 45,
-  maxPagesBlueStyle: 1, // další stránky jejich web nevydá, zbytečně by je to zatěžovalo
+  maxPagesBlueStyle: 1,
+  dertourDaysAhead: 35, // Fischer/Exim: odlety v příštích N dnech (last minute)
+  dertour: ["fischer", "exim"], // další stránky jejich web nevydá, zbytečně by je to zatěžovalo
 };
 
-const CZ = ["Praha", "Brno", "Ostrava", "Pardubice", "Karlovy Vary"];
+const CZ = ["Praha", "Brno", "Ostrava", "Pardubice", "Karlovy Vary", "České Budějovice"];
 const today = () => new Date().toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function readJSON(f, fb) {
@@ -67,6 +69,47 @@ async function crawlCedok(max, errors) {
   return all;
 }
 
+// Fischer a Exim Tours: stejné API. Nejdřív seznam zemí, pak 20 nejlevnějších hotelů v každé.
+const DERTOUR = {
+  fischer: { ck: "Fischer", host: "https://www.fischer.cz" },
+  exim: { ck: "Exim Tours", host: "https://www.eximtours.cz" },
+};
+async function getJSONpolite(url, referer, retry = 1) {
+  const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "cs-CZ", Referer: referer } });
+  if (r.status === 429 && retry > 0) { await sleep(30000); return getJSONpolite(url, referer, retry - 1); }
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+async function crawlDertour(key, days, errors) {
+  const { ck, host } = DERTOUR[key];
+  const dd = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  const rd = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+  const base = `dd=${dd}&rd=${rd}&nn=7%7C8%7C9%7C10%7C11%7C12%7C13%7C14&to=4312%7C4305%7C2682%7C4308%7C4392%7C4309&tt=1&sc=residential`;
+  const ref = `${host}/vysledky-vyhledavani`;
+  const all = [];
+  let countries = [];
+  try {
+    const j = await getJSONpolite(`${host}/api/searchapi/getsearchresult?${base}`, ref);
+    countries = j?.categories?.[0]?.destinations || [];
+  } catch (e) {
+    errors.push(`${ck}: ${String(e).slice(0, 80)}`);
+    return all;
+  }
+  let fails = 0;
+  for (const c of countries) {
+    const q = String(c.url || "").split("?")[1];
+    if (!q) continue;
+    try {
+      await sleep(1200);
+      const j = await getJSONpolite(`${host}/api/searchapi/getsearchresult?${q}`, ref);
+      all.push(...parseDertour(j, ck, host));
+    } catch (e) {
+      if (++fails >= 3) { errors.push(`${ck}: přerušeno (${String(e).slice(0, 60)})`); break; }
+    }
+  }
+  return all;
+}
+
 async function crawlBlueStyle(max, errors) {
   const all = [];
   const seen = new Set();
@@ -94,7 +137,12 @@ async function run() {
   const started = Date.now();
   const errors = [];
 
-  const [cedok, blueNow] = await Promise.all([crawlCedok(cfg.maxPagesCedok, errors), crawlBlueStyle(cfg.maxPagesBlueStyle, errors)]);
+  const [cedok, blueNow, ...dertourLists] = await Promise.all([
+    crawlCedok(cfg.maxPagesCedok, errors),
+    crawlBlueStyle(cfg.maxPagesBlueStyle, errors),
+    ...cfg.dertour.filter((k) => DERTOUR[k]).map((k) => crawlDertour(k, cfg.dertourDaysAhead, errors)),
+  ]);
+  const dertour = dertourLists.flat();
   // když Blue Style zrovna neodpoví, ponech jejich nabídky z minula (max. 2 dny staré)
   let blue = blueNow;
   if (!blueNow.length) {
@@ -103,10 +151,11 @@ async function run() {
     blue = oldBlue.map((o) => ({ ...o, checkedAt: o.checkedAt || prevT.scannedAt }));
   }
   const sources = { "Čedok": cedok.length, "Blue Style": blue.length };
+  for (const k of cfg.dertour) if (DERTOUR[k]) sources[DERTOUR[k].ck] = dertour.filter((o) => o.ck === DERTOUR[k].ck).length;
 
   // sloučit, nejlevnější varianta pro stejný hotel + termín
   const map = new Map();
-  for (const o of [...cedok, ...blue]) {
+  for (const o of [...cedok, ...blue, ...dertour]) {
     if (!o.price || !o.from || o.from < today()) continue;
     const c = map.get(o.id);
     if (!c || o.price < c.price) map.set(o.id, o);
@@ -127,10 +176,13 @@ async function run() {
     o.prevPrice = prevMin || null;
     o.drop = prevMin && o.price < prevMin ? Math.round((1 - o.price / prevMin) * 100) : null;
     const fly = o.transport === "letecky";
+    // Fischer/Exim uvádějí vysokou „slevu“ téměř u všeho – jejich slevu bereme jen u extrémů
+    const weakDisc = o.ck === "Fischer" || o.ck === "Exim Tours";
+    const discForTag = weakDisc ? (o.discount >= cfg.errorDiscount + 10 ? o.discount : null) : o.discount;
     o.fromCZ = CZ.includes(o.depCity);
     const reasons = [];
     let tag = null;
-    if (o.discount >= cfg.errorDiscount) {
+    if (discForTag >= cfg.errorDiscount) {
       tag = "chyba";
       reasons.push(`sleva ${o.discount} %`);
     }
@@ -138,7 +190,7 @@ async function run() {
       tag = "chyba";
       reasons.push(`jen ${fmt(o.perNight)}/noc i s letenkou`);
     }
-    if (!tag && o.discount >= cfg.superDiscount) {
+    if (!tag && !weakDisc && o.discount >= cfg.superDiscount) {
       tag = "super";
       reasons.push(`sleva ${o.discount} %`);
     }

@@ -128,3 +128,44 @@ export function parseBlueStyle(html) {
   }
   return { offers: out, hotelCount };
 }
+
+// ---------- Fischer / Exim Tours (stejný systém DERTOUR): JSON z vyhledávání ----------
+export function parseDertour(json, ck, host) {
+  const out = [];
+  for (const t of json?.tours || []) {
+    try {
+      const h = t.hotel || {}, tr = t.tour || {}, pr = tr.price || {};
+      const room = (tr.rooms || [])[0] || {};
+      const adults = (room.adults || []).length || 2;
+      const dep = tr.flight?.departure?.segments?.[0]?.airport || {};
+      const price = Math.round(pr.adultPrice || 0);
+      if (!price || !tr.date?.from) continue;
+      const total = pr.total || price * adults;
+      const disc = pr.discount > 0 ? Math.round((pr.discount / (total + pr.discount)) * 100) : null;
+      const ty = h.trustYou;
+      out.push({
+        ck,
+        id: `${ck}|${h.id}|${tr.date.from}|${dep.fromIATA || ""}`,
+        hotel: h.name,
+        country: h.breadcrumbs?.country || "",
+        region: h.breadcrumbs?.destination || "",
+        stars: h.starsCount || null,
+        rating: ty?.score ? `${ty.score}/5` : null,
+        ratingPct: ty?.score ? Math.round((ty.score / 5) * 100) : null,
+        reviews: ty?.reviewsCount || null,
+        from: tr.date.from,
+        to: tr.date.to,
+        nights: tr.nightsCount || null,
+        depCity: dep.from || "",
+        board: room.meal || "",
+        transport: tr.transportType === 1 ? "letecky" : tr.transportType ? "vlastní" : "",
+        price,
+        orig: disc ? Math.round((total + pr.discount) / adults / 10) * 10 : null,
+        discount: disc,
+        url: host + (t.detailUrl || ""),
+        img: h.images?.[0]?.previewImagePath || null,
+      });
+    } catch {}
+  }
+  return out;
+}
