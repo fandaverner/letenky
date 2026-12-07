@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 import { writeFile, mkdir } from "node:fs/promises";
 await mkdir("probe", { recursive: true });
-const urls = [["fischer_search", "https://www.fischer.cz/last-minute"]];
+const urls = [["fischer_search", "https://www.fischer.cz/vysledky-vyhledavani?dd=2026-12-08&rd=2027-01-11&nn=7|8|9|10|11|12|13|14&to=4312|4305|2682|4308|4392|4309&tt=1"]];
 const browser = await chromium.launch();
 const report = [];
 for (const [name, url] of urls) {
@@ -13,12 +13,12 @@ for (const [name, url] of urls) {
   page.on("response", async (r) => {
     const ct = r.headers()["content-type"] || "";
     const t = r.request().resourceType();
-    if ((t === "xhr" || t === "fetch") && !/usercentrics|locales|menu|global\/settings|chat\./.test(r.url())) {
+    if ((t === "xhr" || t === "fetch") && /fischer\.cz\/api/.test(r.url()) && !/locales|menu|global\/settings|cookies|pricesbanner|navigation/.test(r.url())) {
       try {
         const body = await r.text();
         const i = n++;
-        xhr.push({ i, url: r.url(), method: r.request().method(), post: (r.request().postData() || "").slice(0, 1500), status: r.status(), len: body.length, hasKc: /\d{4,6}/.test(body) });
-        if (body.length > 2000) await writeFile(`probe/${name}_xhr${i}.json`, body.slice(0, 400000));
+        xhr.push({ i, url: r.url(), method: r.request().method(), post: (r.request().postData() || "").slice(0, 4000), reqHeaders: r.request().headers(), status: r.status(), len: body.length, hasKc: /\d{4,6}/.test(body) });
+        if (body.length > 300) await writeFile(`probe/${name}_xhr${i}.json`, body.slice(0, 400000));
       } catch {}
     }
   });
@@ -28,9 +28,6 @@ for (const [name, url] of urls) {
     // odmítnout/přijmout cookies, pokud překáží
     for (const sel of ["#onetrust-accept-btn-handler", "button:has-text('Přijmout')", "button:has-text('Souhlasím')"]) {
       try { await page.click(sel, { timeout: 1500 }); break; } catch {}
-    }
-    for (const sel of ["text=ZOBRAZIT ZÁJEZDY", "text=VYHLEDAT ZÁJEZDY"]) {
-      try { await page.click(sel, { timeout: 4000 }); break; } catch {}
     }
     await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
     await page.waitForTimeout(6000);
