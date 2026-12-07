@@ -1,0 +1,21 @@
+probe/f_fmlm.xml 200 4481B
+probe/f_hotel.xml 200 181509B
+probe/alex.xml 200 278643B
+fmlm počet: 316, ukázky:
+https://www.fischer.cz/last-minute
+https://www.fischer.cz/last-minute/super-last-minute
+https://www.fischer.cz/last-minute/3-hvezdickove-hotely
+https://www.fischer.cz/last-minute/4-hvezdickove-hotely
+https://www.fischer.cz/last-minute/5-hvezdickove-hotely
+https://www.fischer.cz/last-minute/all-inclusive
+https://www.fischer.cz/last-minute/polopenze
+https://www.fischer.cz/last-minute/exotika
+hotel počet: 7401
+U1=https://www.fischer.cz/last-minute/5-hvezdickove-hotely U2=https://www.fischer.cz/spanelsko/tenerife/costa-adeje/guayarmina-princess U3=https://www.alexandria.cz/hotel/395-marina-royal-palace
+probe/f_lm_page.html 200 21467B
+probe/f_hotel_page.html 200 40898B
+probe/alex_hotel.html 200 106938B
+== f_lm_page: ld+json=0 Kč=1 price=0 next=0
+== f_hotel_page: ld+json=1 Kč=1 price=0 next=0
+<script type="application/ld+json">
+== alex_hotel: ld+json=1 Kč=27 price=0 next=0
